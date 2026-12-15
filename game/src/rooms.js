@@ -1,4 +1,4 @@
-// BLINK — six houses, twenty-four rooms, and a thief still inside.
+// BLINK — seven houses, twenty-eight rooms, and a thief still inside.
 // Each room is a themed shelf-wall: rows of shelves, a window or arch,
 // hanging things, and a floor row, filled procedurally from the room's
 // seed with that theme's objects. The last room of every house is a boss
@@ -14,6 +14,7 @@ const HOUSES = [
   { name: 'House of Voyages', rooms: [12, 13, 14, 15] },
   { name: 'House of Winter', rooms: [16, 17, 18, 19] },
   { name: 'House of the Circus', rooms: [20, 21, 22, 23] },
+  { name: 'House of Lost Things', rooms: [24, 25, 26, 27] },
 ];
 
 // diffs: changes to catch to clear the room. blinkMs: time between blinks
@@ -122,6 +123,24 @@ const ROOMS = [
     wall: '#2c0b22', wall2: '#401231', shelf: '#1f0818', accent: '#ff8a7a',
     diffs: 15, blinkMs: 4800, subtle: 2, objects: 92, decoy: 0.5,
     blurb: 'The eye that taught every room to blink, and the hand that taught it to steal.' },
+  { name: 'The Coat Closet', house: 6, kinds: ['umbrella', 'key', 'chair', 'lamp', 'book', 'cat'],
+    wall: '#4d3a2e', wall2: '#614a3a', shelf: '#3a2c22', accent: '#e8a33d',
+    diffs: 12, blinkMs: 5400, subtle: 2, objects: 84,
+    blurb: 'Coats, umbrellas, and a cat who has seen the hand come out of the dark.' },
+  { name: 'The Lost & Found', house: 6,
+    kinds: ['key', 'gem', 'crown', 'umbrella', 'clock', 'guitar', 'balloon'],
+    wall: '#3d4a2e', wall2: '#4f603c', shelf: '#2c3822', accent: '#f2c14e',
+    diffs: 13, blinkMs: 5100, subtle: 2, objects: 90,
+    blurb: 'Everything anyone ever lost is here. He is helping himself to it, one blink at a time.' },
+  { name: 'The Key Cabinet', house: 6, kinds: ['key', 'bell', 'candle', 'jar', 'gem', 'owl'],
+    wall: '#2e3d4d', wall2: '#3c5064', shelf: '#222f3d', accent: '#7fd4c1',
+    diffs: 14, blinkMs: 4800, subtle: 2, objects: 96,
+    blurb: 'Ninety-six things and most of them keys. One of them opens the door he came in by.' },
+  { name: 'BOSS: The Landlord', house: 6, boss: true,
+    kinds: ['cat', 'owl', 'key', 'clock', 'crown', 'gem', 'moon', 'candle', 'anchor', 'rocket', 'drum', 'snail'],
+    wall: '#1c1428', wall2: '#2a1e3d', shelf: '#140e1f', accent: '#e8a33d',
+    diffs: 16, blinkMs: 4400, subtle: 2, objects: 104, decoy: 0.5,
+    blurb: 'He was never hiding in the room. He owns the room. Every blink, he rearranges his property.' },
 ];
 
 const DIFFICULTIES = [
@@ -153,7 +172,8 @@ function buildRoom(roomIdx, seedText) {
     const step = (W - margin * 2) / n;
     for (let i = 0; i < n; i++) {
       const big = r === rows - 1;
-      const size = rng.range(big ? 40 : 30, big ? 52 : 42);
+      const base = big ? 46 : 36;
+      const size = Math.min(rng.range(base, base + 14), Math.max(26, step * 0.86));
       objects.push({
         id: id++,
         kind: rng.pick(room.kinds),
@@ -183,7 +203,7 @@ function paintBackdrop(ctx, built) {
   ctx.fillRect(0, 0, W, H);
 
   ctx.save();
-  ctx.globalAlpha = 0.13;
+  ctx.globalAlpha = 0.07;
   ctx.fillStyle = '#ffffff';
   for (let x = 30; x < W; x += 74) {
     for (let y = 26; y < H - 60; y += 74) {
@@ -218,7 +238,8 @@ function paintBackdrop(ctx, built) {
   ctx.beginPath(); ctx.moveTo(wx, wy + 6); ctx.lineTo(wx, wy + wh); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(wx - ww / 2, wy + wh - 34); ctx.lineTo(wx + ww / 2, wy + wh - 34); ctx.stroke();
 
-  // bunting under the window
+  // bunting under the window — circus rooms only, elsewhere it is clutter
+  if (room.house === 5) {
   ctx.strokeStyle = '#00000044'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(40, 58); ctx.quadraticCurveTo(W / 2, 128, W - 40, 58); ctx.stroke();
   for (let i = 0; i < 15; i++) {
@@ -227,6 +248,7 @@ function paintBackdrop(ctx, built) {
     const y = 58 + Math.sin(t * Math.PI) * 44;
     ctx.fillStyle = PALETTE[i % PALETTE.length];
     tri(ctx, x - 15, y, x + 15, y, x, y + 30);
+  }
   }
 
   // shelves with brackets and a soft shadow line
@@ -243,15 +265,31 @@ function paintBackdrop(ctx, built) {
     }
   }
 
-  // floor and rug
+  // floor: planks with perspective seams, a baseboard, then the rug
   ctx.fillStyle = shade(room.wall, -38);
   ctx.fillRect(0, H - 44, W, 44);
+  ctx.fillStyle = shade(room.wall, -18);
+  ctx.fillRect(0, H - 50, W, 7);
+  ctx.strokeStyle = '#00000040'; ctx.lineWidth = 2;
+  for (let i = 0; i <= 10; i++) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + (i - 5) * 74, H - 44);
+    ctx.lineTo(W / 2 + (i - 5) * 128, H);
+    ctx.stroke();
+  }
   ctx.fillStyle = room.accent;
   ctx.globalAlpha = 0.5;
   blob(ctx, W / 2, H - 20, 330, 20);
   ctx.globalAlpha = 1;
   ctx.strokeStyle = '#fff8ea88'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.ellipse(W / 2, H - 20, 268, 14, 0, 0, Math.PI * 2); ctx.stroke();
+
+  // vignette: the corners of the room stay dark, where he waits
+  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.72);
+  vig.addColorStop(0, 'rgba(10,6,24,0)');
+  vig.addColorStop(1, 'rgba(10,6,24,0.42)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
 }
 
 function paintObject(ctx, obj, t) {

@@ -50,7 +50,7 @@
   #banner.show{opacity:1;}
   #banner.good{background:var(--teal);}
   #banner.decoy{background:var(--plum);}
-  #toast{position:absolute; left:50%; bottom:20px; transform:translateX(-50%);
+  #toast{position:absolute; right:18px; bottom:20px;
          background:#17122cee; border:1px solid var(--gold); color:var(--cream);
          font-size:18px; padding:9px 20px; border-radius:999px; opacity:0; pointer-events:none;
          transition:opacity .2s; white-space:nowrap; max-width:94%;}
@@ -77,13 +77,17 @@
   footer{width:min(1180px,98vw); margin-top:12px; font-size:14px; color:#9d8cc4; line-height:1.5;}
   kbd{background:#17122c; border:1px solid #6b579e; border-bottom-width:3px; border-radius:5px; padding:0 6px;}
   @media (max-width:760px){ h1{font-size:38px;} #mapgrid{grid-template-columns:repeat(2,1fr);} #banner{font-size:21px;} }
+  body.shot-map header, body.shot-map #hud, body.shot-map #stage, body.shot-map footer{display:none;}
+  body.shot-map #panel{margin-top:0;}
+  body.shot-map #mapgrid{grid-template-columns:repeat(4,1fr);}
+  body.shot-map .roomcard{padding:7px 9px; font-size:13.5px; margin-bottom:6px;}
 </style>
 </head>
 <body>
 <header>
   <h1>BL<span class="eye">◉</span>NK</h1>
-  <p class="tagline">A thief is still in the room. Every time it <b>blinks</b>, his hand
-     darts in and changes one thing — catch what he touched.</p>
+  <p class="tagline">A thief is hiding in the room. Every time it <b>blinks</b>, his gloved
+     hand darts in and changes one thing — grab his wrist, or catch what he touched.</p>
 </header>
 
 <div id="hud">
@@ -110,8 +114,8 @@
   <kbd>N</kbd> nothing changed. A wrong accusation costs a life.
   If the next blink lands first, the change settles in and a new one joins it — three unsettled
   changes and the room wins. Boss Blinkers send the hand in empty: sometimes he touched nothing
-  at all, and the brave move is to accuse <i>nothing</i>. 24 rooms, 6 houses, 6 boss rooms —
-  plus Endless Blink and the Daily Room.
+  at all, and the brave move is to accuse <i>nothing</i>. Every catch files an evidence photo,
+  before and after. 28 rooms, 7 houses, 7 boss rooms — plus Endless Blink and the Daily Room.
 </footer>
 
 <script src="src/rng.js"></script>
