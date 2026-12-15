@@ -1,4 +1,7 @@
-// BLINK — entrypoint. The game itself is the static site under game/
+// BLINK: a thief is still in the room, and every time the room blinks
+// his hand darts in and changes one thing — catch what he touched.
+// 24 rooms, 6 houses, 6 boss rooms, 1,574 objects.
+// Entrypoint. The game itself is the static site under game/
 // (index.html plus plain script files, no build step, no network). This
 // program hands it in: it copies game/ and screenshots/ into the output
 // directory and writes dossier.json with the kit's vendored library, which
@@ -38,7 +41,8 @@ try {
   writeFileSync(join(out, 'dossier.json'), dossier);
   const shots = existsSync(join(root, 'screenshots'))
     ? 'game/ + screenshots/ copied, ' : 'game/ copied (no screenshots!), ';
-  console.log('BLINK handed in: ' + shots + 'dossier.json is ' + dossier.length + ' bytes.');
+  console.log('BLINK (the thief is still in the room) handed in: ' + shots +
+    'dossier.json is ' + dossier.length + ' bytes.');
 } catch (err) {
   if (err instanceof DossierError) {
     console.error('Dossier refused: ' + err.message);

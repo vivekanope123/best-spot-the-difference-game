@@ -1,12 +1,19 @@
 // BLINK — game logic.
 //
-// The hook: every few seconds the room blinks. The eyelids close over the
-// whole room, and while they are shut one object changes exactly one trait
-// (colour, size, facing, mark count, vanished, appeared). Click what
-// changed before the next blink. Miss it and the change settles: it stays,
-// a second change joins it, and three unsettled changes end the room.
-// Boss rooms sometimes blink a decoy — nothing changes — and the only
-// correct accusation is the "Nothing changed" button.
+// The hook: a thief is still in the room. Every few seconds the room
+// blinks, and as the eyelids sweep shut his gloved hand darts in and
+// changes exactly one thing — recolours it, grows it, turns it, tilts it,
+// swaps it with its neighbour, morphs it into something else, or pockets
+// it entirely. You glimpse the hand; remember where it went. Click what
+// he touched before the next blink. Miss it and the change settles: it
+// stays, a second joins it, and three unsettled changes end the room.
+// Boss Blinkers sometimes send the hand in empty — a decoy — and the only
+// correct accusation is the "Nothing changed" button. Tools: a hint
+// glimmer, a freeze that holds the lids open, a magnifying lens, and the
+// Ghost, which shows the room as it was a blink ago, translucent, over
+// the room as the thief left it. Modes: the 24-room campaign across six
+// houses, Endless Blink (room after room, faster and faster), and the
+// Daily Room (one seeded room a day, same for everyone).
 'use strict';
 
 const canvas = document.getElementById('room');
@@ -27,22 +34,34 @@ const ACHIEVEMENTS = [
   { id: 'house1', name: 'Breakfast Served', note: 'Clear the House of Breakfast.' },
   { id: 'house2', name: 'Green Thumb', note: 'Clear the House of Gardens.' },
   { id: 'house3', name: 'Night Owl', note: 'Clear the House of Night.' },
-  { id: 'house4', name: 'First Blinker Blinked', note: 'Beat the First Blinker.' },
+  { id: 'house4', name: 'Safe Harbour', note: 'Clear the House of Voyages.' },
   { id: 'perfect', name: 'Flawless Room', note: 'Clear a room with no wrong accusation.' },
   { id: 'lens', name: 'Under The Lens', note: 'Catch a change while the lens is up.' },
   { id: 'frenzied', name: 'Frenzy', note: 'Clear any room on Frenzied.' },
+  { id: 'swap', name: 'Musical Chairs', note: 'Catch the thief swapping two things.' },
+  { id: 'morph', name: 'It Was A Cat A Second Ago', note: 'Catch a thing the thief morphed.' },
+  { id: 'tilt', name: 'Crooked Picture', note: 'Catch a thing the thief tilted.' },
+  { id: 'ghost', name: 'Room As It Was', note: 'Catch a change with the Ghost up.' },
+  { id: 'hand', name: 'Saw The Hand', note: 'Catch a change within 1 second — you saw where the hand went.' },
+  { id: 'house5', name: 'Thawed Out', note: 'Clear the House of Winter.' },
+  { id: 'house6', name: 'Encore', note: 'Clear the House of the Circus and beat the First Blinker.' },
+  { id: 'endless5', name: 'Still Blinking', note: 'Clear 5 rooms in one Endless Blink run.' },
+  { id: 'endless10', name: 'He Lives Here Now', note: 'Clear 10 rooms in one Endless Blink run.' },
+  { id: 'daily', name: 'Today\u2019s Room', note: 'Clear the Daily Room.' },
+  { id: 'decoy5', name: 'Bluff-Proof', note: 'Call 5 decoy blinks correctly.' },
+  { id: 'allstars', name: 'Every House Lit', note: 'Earn at least one star in all 24 rooms.' },
 ];
 
 const save = loadSave();
 function loadSave() {
   try {
-    const raw = localStorage.getItem('blink-save-v1');
+    const raw = localStorage.getItem('blink-save-v2');
     if (raw) return JSON.parse(raw);
   } catch (e) { /* fresh save below */ }
-  return { stars: {}, best: {}, achievements: {}, difficulty: 'steady', totalScore: 0 };
+  return { stars: {}, best: {}, achievements: {}, difficulty: 'steady', totalScore: 0, decoys: 0, dailyDone: '' };
 }
 function persist() {
-  try { localStorage.setItem('blink-save-v1', JSON.stringify(save)); } catch (e) { /* private mode */ }
+  try { localStorage.setItem('blink-save-v2', JSON.stringify(save)); } catch (e) { /* private mode */ }
 }
 
 const G = {
@@ -54,6 +73,10 @@ const G = {
   pending: [],           // unsettled changes: {obj, trait, before, after, decoy}
   blinkIn: 0, blinkEvery: 8000, blinkAnim: 0, lastBlinkAt: 0,
   hints: 2, freezes: 1, frozen: 0, lens: false, mouse: { x: -99, y: -99 },
+  ghosts: 2, ghostUntil: 0,
+  thief: null,            // {x, y, decoy, born} — where the hand darted
+  playMode: 'campaign',   // campaign | endless | daily
+  endlessDepth: 0, endlessScore: 0,
   ring: { x: 580, y: 320 },
   wrongs: 0, hintPulse: null, particles: [], circles: [], shake: 0,
   rng: makeRng(SEED + '|play'),
@@ -89,15 +112,26 @@ function unlock(id) {
 // ---- mutations -----------------------------------------------------------
 // One blink = one object, one trait. The description is written the way a
 // player would say it, and shown when the change is caught or settles.
-function describe(obj, trait, before, after) {
+function describe(obj, trait, before, after, obj2) {
   const name = 'the ' + KIND_LABEL[obj.kind];
   if (trait === 'color') return name + ' turned ' + PALETTE_NAMES[after] + ' (was ' + PALETTE_NAMES[before] + ')';
   if (trait === 'marks') return name + (after > before ? ' gained a mark' : ' lost a mark') +
     ' (' + before + ' → ' + after + ')';
   if (trait === 'flip') return name + ' turned around';
   if (trait === 'size') return name + (after > before ? ' grew' : ' shrank');
-  if (trait === 'present') return after ? name + ' appeared from nowhere' : name + ' vanished';
+  if (trait === 'present') return after ? name + ' appeared from nowhere' : 'the thief pocketed ' + name;
+  if (trait === 'tilt') return name + ' is hanging crooked — the hand tilted it';
+  if (trait === 'morph') return 'the ' + KIND_LABEL[before] + ' is a ' + KIND_LABEL[after] + ' now';
+  if (trait === 'swap') return name + ' and the ' + KIND_LABEL[obj2.kind] + ' swapped places';
   return name + ' changed';
+}
+
+// A snapshot of one object as it was, for the Ghost tool: the room a
+// blink ago, drawn translucent over the room the thief left behind.
+function snapOf(o) {
+  return { id: o.id, kind: o.kind, x: o.x, y: o.y, size: o.size,
+           colorIdx: o.colorIdx, marks: o.marks, flip: o.flip,
+           rot: o.rot || 0, present: o.present, shelf: o.shelf };
 }
 
 function mutate() {
@@ -107,11 +141,25 @@ function mutate() {
   const candidates = objs.filter(o => !pendingIds.has(o.id));
   const obj = candidates[Math.floor(G.rng.next() * candidates.length)];
 
-  let traits = ['color', 'present'];
-  if (room.subtle >= 1) traits = traits.concat(['size', 'flip']);
-  if (room.subtle >= 2) traits = traits.concat(['marks', 'marks', 'flip']);
+  let traits = ['color', 'present', 'swap'];
+  if (room.subtle >= 1) traits = traits.concat(['size', 'flip', 'tilt', 'morph']);
+  if (room.subtle >= 2) traits = traits.concat(['marks', 'marks', 'flip', 'swap', 'morph', 'tilt']);
   if (!obj.present) traits = ['present'];
-  const trait = traits[Math.floor(G.rng.next() * traits.length)];
+  let trait = traits[Math.floor(G.rng.next() * traits.length)];
+
+  const ghostBefore = [snapOf(obj)];
+  let obj2 = null;
+  if (trait === 'swap') {
+    // the hand swaps the object with a same-shelf neighbour a few places
+    // along — far enough to notice, near enough to argue about
+    const mates = candidates.filter(o => o !== obj && o.present && o.shelf === obj.shelf &&
+      Math.abs(o.x - obj.x) > 90 && Math.abs(o.x - obj.x) < 460);
+    if (!mates.length) trait = 'color';
+    else {
+      obj2 = mates[Math.floor(G.rng.next() * mates.length)];
+      ghostBefore.push(snapOf(obj2));
+    }
+  }
 
   let before, after;
   if (trait === 'color') {
@@ -128,10 +176,25 @@ function mutate() {
     before = obj.size;
     after = Math.round(before * (G.rng.chance(0.5) ? 1.38 : 0.72));
     obj.size = after;
+  } else if (trait === 'tilt') {
+    before = obj.rot || 0;
+    after = before + (G.rng.chance(0.5) ? 0.62 : -0.62);
+    obj.rot = after;
+  } else if (trait === 'morph') {
+    before = obj.kind;
+    const kinds = room.kinds.filter(k => k !== before);
+    after = kinds[Math.floor(G.rng.next() * kinds.length)];
+    obj.kind = after;
+  } else if (trait === 'swap') {
+    before = obj.x; after = obj2.x;
+    const tx = obj.x, ty = obj.y;
+    obj.x = obj2.x; obj.y = obj2.y;
+    obj2.x = tx; obj2.y = ty;
   } else {
     before = obj.present; after = !before; obj.present = after;
   }
-  return { obj, trait, before, after, decoy: false, text: describe(obj, trait, before, after) };
+  return { obj, obj2, trait, before, after, decoy: false, ghostBefore,
+           text: describe(obj, trait, before, after, obj2) };
 }
 
 function doBlink() {
@@ -143,11 +206,17 @@ function doBlink() {
   if (G.pending.filter(p => !p.decoy).length >= 3) { loseRoom('Three changes settled in. The room keeps its secrets.'); return; }
   const isDecoy = room.boss && G.rng.chance(room.decoy || 0);
   if (isDecoy) {
-    G.pending.push({ obj: null, trait: 'decoy', decoy: true, text: 'nothing changed — it was a decoy blink' });
-    showBanner('IT BLINKED… DID IT?', 'decoy');
+    // the hand darts in, waves over a shelf, and touches nothing
+    const anyObj = G.built.objects[Math.floor(G.rng.next() * G.built.objects.length)];
+    G.thief = { x: anyObj.x, y: anyObj.y, decoy: true, born: performance.now() };
+    G.pending.push({ obj: null, trait: 'decoy', decoy: true, ghostBefore: [],
+                     text: 'nothing changed — the hand came in empty' });
+    showBanner('THE HAND DARTED IN… DID IT TOUCH ANYTHING?', 'decoy');
   } else {
-    G.pending.push(mutate());
-    showBanner('IT BLINKED — WHAT CHANGED?');
+    const change = mutate();
+    G.thief = { x: change.obj.x, y: change.obj.y, decoy: false, born: performance.now() };
+    G.pending.push(change);
+    showBanner('IT BLINKED — WHAT DID HE TOUCH?');
   }
   updateHud();
 }
@@ -161,7 +230,8 @@ function accuseAt(x, y) {
     const d = Math.hypot(o.x - x, o.y - y);
     if (d < Math.max(46, o.size * 1.25) && d < bestD) { best = o; bestD = d; }
   }
-  const idx = best ? G.pending.findIndex(p => !p.decoy && p.obj.id === best.id) : -1;
+  const idx = best ? G.pending.findIndex(p => !p.decoy &&
+    (p.obj.id === best.id || (p.obj2 && p.obj2.id === best.id))) : -1;
   if (idx >= 0) {
     const change = G.pending.splice(idx, 1)[0];
     catchChange(change);
@@ -176,6 +246,9 @@ function accuseNothing() {
   if (idx >= 0) {
     G.pending.splice(idx, 1);
     unlock('decoy');
+    save.decoys = (save.decoys || 0) + 1;
+    if (save.decoys >= 5) unlock('decoy5');
+    persist();
     G.streak++;
     addScore(150);
     showBanner('NOTHING CHANGED. CORRECT.', 'good');
@@ -194,10 +267,19 @@ function catchChange(change) {
   if (G.streak >= 5) unlock('streak5');
   if (G.streak >= 10) unlock('streak10');
   if (fast) unlock('fast');
+  if (performance.now() - G.lastBlinkAt < 1000) unlock('hand');
+  if (change.trait === 'swap') unlock('swap');
+  if (change.trait === 'morph') unlock('morph');
+  if (change.trait === 'tilt') unlock('tilt');
   if (G.found === 1) unlock('first');
   if (G.lens) unlock('lens');
+  if (performance.now() < G.ghostUntil) unlock('ghost');
   const pts = addScore(100 + Math.max(0, Math.round((G.blinkIn / G.blinkEvery) * 60)));
   G.circles.push({ x: change.obj.x, y: change.obj.y, r: change.obj.size * 1.45, born: performance.now() });
+  if (change.obj2) {
+    G.circles.push({ x: change.obj2.x, y: change.obj2.y, r: change.obj2.size * 1.45, born: performance.now() });
+    burst(change.obj2.x, change.obj2.y, '#e8a33d');
+  }
   burst(change.obj.x, change.obj.y, '#e8a33d');
   showToast('Caught: ' + change.text + '  +' + pts);
   checkWin();
@@ -238,22 +320,51 @@ function burst(x, y, color) {
 }
 
 // ---- room flow -----------------------------------------------------------
-function startRoom(idx) {
+function startRoom(idx, opts) {
+  opts = opts || {};
+  G.playMode = opts.mode || 'campaign';
   G.roomIdx = idx;
-  G.built = buildRoom(idx, SEED);
+  G.built = buildRoom(idx, opts.seed || SEED);
   const room = G.built.room;
   G.mode = 'play';
   G.lives = G.difficulty.lives;
   G.score = 0; G.streak = 0; G.found = 0; G.wrongs = 0;
-  G.needed = Math.max(3, room.diffs + G.difficulty.diffDelta);
-  G.blinkEvery = Math.round(room.blinkMs * G.difficulty.blinkScale);
+  G.needed = Math.max(3, room.diffs + G.difficulty.diffDelta +
+    (G.playMode === 'endless' ? Math.floor(G.endlessDepth / 2) : 0));
+  const speedUp = G.playMode === 'endless' ? Math.pow(0.93, G.endlessDepth) : 1;
+  G.blinkEvery = Math.max(2600, Math.round(room.blinkMs * G.difficulty.blinkScale * speedUp));
   G.blinkIn = G.blinkEvery * 0.8;   // a breath to look at the room first
   G.pending = []; G.circles = []; G.particles = [];
   G.hints = 2; G.freezes = 1; G.frozen = 0; G.lens = false;
-  G.rng = makeRng(SEED + '|play|' + idx + '|' + Date.now());
-  showBanner(room.boss ? 'THE BLINKER IS WATCHING' : 'MEMORISE THE ROOM…', room.boss ? 'decoy' : 'good');
+  G.ghosts = 2; G.ghostUntil = 0; G.thief = null;
+  G.rng = makeRng((opts.seed || SEED) + '|play|' + idx + '|' + (opts.fixed ? 'fixed' : Date.now()));
+  showBanner(room.boss ? 'THE BLINKER IS WATCHING' : 'MEMORISE THE ROOM — HE IS STILL IN HERE',
+             room.boss ? 'decoy' : 'good');
   renderPlayPanel();
   updateHud();
+}
+
+// Endless Blink: room after room at random, each a little faster and
+// asking for one more catch, until the thief finally wins one.
+function startEndless() {
+  G.endlessDepth = 0;
+  G.endlessScore = 0;
+  nextEndlessRoom();
+}
+function nextEndlessRoom() {
+  const idx = Math.floor(Math.random() * ROOMS.length);
+  startRoom(idx, { mode: 'endless', seed: SEED + '|endless|' + G.endlessDepth + '|' + Date.now() });
+}
+
+// The Daily Room: one room a day, seeded by the date, same for everyone.
+function dailySeed() {
+  const d = new Date();
+  return 'daily-' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+function startDaily() {
+  const seed = dailySeed();
+  const idx = hashSeed(seed) % ROOMS.length;
+  startRoom(idx, { mode: 'daily', seed, fixed: true });
 }
 
 function winRoom() {
@@ -268,19 +379,37 @@ function winRoom() {
   if (G.difficulty.id === 'frenzied') unlock('frenzied');
   const house = HOUSES[room.house];
   if (house.rooms.every(i => (save.stars[i] || 0) > 0)) unlock('house' + (room.house + 1));
+  if (ROOMS.every((r, i) => (save.stars[i] || 0) > 0)) unlock('allstars');
   showBanner('ROOM CAUGHT — ' + '★'.repeat(stars), 'good');
   const next = G.roomIdx + 1;
+  let modeNote = '', modeBtn = '';
+  if (G.playMode === 'endless') {
+    G.endlessDepth++;
+    G.endlessScore += G.score;
+    if (G.endlessDepth >= 5) unlock('endless5');
+    if (G.endlessDepth >= 10) unlock('endless10');
+    modeNote = ' Endless depth <b>' + G.endlessDepth + '</b>, run score <b>' + G.endlessScore +
+      '</b>. The next room blinks faster.';
+    modeBtn = '<button class="primary" id="btn-endless-next">Deeper — room ' + (G.endlessDepth + 1) + ' →</button>';
+  } else if (G.playMode === 'daily') {
+    unlock('daily');
+    save.dailyDone = dailySeed();
+    persist();
+    modeNote = ' That was today\u2019s room. A new one blinks into being tomorrow.';
+  }
   panel.innerHTML =
     '<h2>' + room.name + ' — cleared ' + '★'.repeat(stars) + '☆'.repeat(3 - stars) + '</h2>' +
     '<p>You caught ' + G.found + ' changes for <b>' + G.score + '</b> points' +
     (G.wrongs === 0 ? ', without one wrong accusation' : ' with ' + G.wrongs + ' wrong accusation' + (G.wrongs > 1 ? 's' : '')) +
-    '. The room settles, for now. It will blink again when you come back — it always does.</p>' +
-    '<div class="row">' +
-    (next < ROOMS.length ? '<button class="primary" id="btn-next">Next room: ' + ROOMS[next].name + ' →</button>' : '') +
+    '. The room settles, for now.' + modeNote + '</p>' +
+    '<div class="row">' + modeBtn +
+    (G.playMode === 'campaign' && next < ROOMS.length
+      ? '<button class="primary" id="btn-next">Next room: ' + ROOMS[next].name + ' →</button>' : '') +
     '<button id="btn-again">Blink this room again</button>' +
     '<button id="btn-map">House map</button></div>';
+  wire('btn-endless-next', nextEndlessRoom);
   wire('btn-next', () => startRoom(next));
-  wire('btn-again', () => startRoom(G.roomIdx));
+  wire('btn-again', () => startRoom(G.roomIdx, { mode: G.playMode }));
   wire('btn-map', showMap);
   updateHud();
 }
@@ -292,11 +421,15 @@ function loseRoom(why) {
   showBanner('THE ROOM WINS');
   panel.innerHTML =
     '<h2>' + G.built.room.name + ' — the room wins</h2>' +
-    '<p>' + why + ' You caught ' + G.found + ' of ' + G.needed + ' changes.</p>' +
-    (missed ? '<p style="margin-top:8px">What you missed:<br>' + missed + '</p>' : '') +
-    '<div class="row"><button class="primary" id="btn-retry">Try the room again</button>' +
+    '<p>' + why + ' You caught ' + G.found + ' of ' + G.needed + ' changes.' +
+    (G.playMode === 'endless'
+      ? ' The run ends at depth <b>' + G.endlessDepth + '</b> with <b>' + G.endlessScore + '</b> points banked.'
+      : '') + '</p>' +
+    (missed ? '<p style="margin-top:8px">What the hand did:<br>' + missed + '</p>' : '') +
+    '<div class="row"><button class="primary" id="btn-retry">' +
+    (G.playMode === 'endless' ? 'New Endless run' : 'Try the room again') + '</button>' +
     '<button id="btn-map">House map</button></div>';
-  wire('btn-retry', () => startRoom(G.roomIdx));
+  wire('btn-retry', () => G.playMode === 'endless' ? startEndless() : startRoom(G.roomIdx, { mode: G.playMode }));
   wire('btn-map', showMap);
   updateHud();
 }
@@ -313,12 +446,14 @@ function renderPlayPanel() {
     '<div class="row">' +
     '<button id="btn-hint">Hint (' + G.hints + ')</button>' +
     '<button id="btn-freeze">Freeze blink (' + G.freezes + ')</button>' +
+    '<button id="btn-ghost">Ghost of last blink (' + G.ghosts + ')</button>' +
     '<button id="btn-lens" aria-pressed="' + G.lens + '">Lens ' + (G.lens ? 'on' : 'off') + '</button>' +
     (room.boss ? '<button id="btn-nothing" class="primary">Nothing changed</button>' : '') +
     '<button id="btn-quit">Leave room</button>' +
     '<span id="pending-note" style="color:#b9a8dd"></span></div>';
   wire('btn-hint', useHint);
   wire('btn-freeze', useFreeze);
+  wire('btn-ghost', useGhost);
   wire('btn-lens', () => { G.lens = !G.lens; renderPlayPanel(); });
   wire('btn-nothing', accuseNothing);
   wire('btn-quit', showMap);
@@ -337,6 +472,22 @@ function useHint() {
   renderPlayPanel();
 }
 
+// The Ghost: for four seconds the room as it was before the thief's
+// hand went in hangs translucent over the room as he left it. Where the
+// ghost and the thing disagree, that is what he touched.
+function useGhost() {
+  if (G.mode !== 'play' || G.ghosts <= 0) return;
+  if (!G.pending.some(p => !p.decoy)) {
+    showToast('No unsettled change to ghost. Wait for the blink.');
+    return;
+  }
+  G.ghosts--;
+  G.ghostUntil = performance.now() + 4000;
+  G.score = Math.max(0, G.score - 60);
+  showToast('The room as it was, over the room as he left it. (−60)');
+  renderPlayPanel();
+}
+
 function useFreeze() {
   if (G.mode !== 'play' || G.freezes <= 0 || G.frozen > 0) return;
   G.freezes--;
@@ -348,10 +499,14 @@ function useFreeze() {
 // ---- map / achievements --------------------------------------------------
 function showMap() {
   G.mode = 'map';
-  G.built = buildRoom(Math.min(11, Math.max(0, Object.keys(save.stars).length)), SEED);
-  let html = '<h2>The four houses</h2>' +
-    '<p>Twelve rooms, four houses, three Blinkers and the First Blinker. ' +
-    'Clear a room to unlock the next. Total score banked: <b>' + save.totalScore + '</b>.</p>' +
+  G.built = buildRoom(Math.min(23, Math.max(0, Object.keys(save.stars).length)), SEED);
+  let html = '<h2>The six houses — he is still in here</h2>' +
+    '<p>Twenty-four rooms, six houses, six Blinkers, and one thief whose hand ' +
+    'darts in every time a room blinks. Clear a room to unlock the next. ' +
+    'Total score banked: <b>' + save.totalScore + '</b>.</p>' +
+    '<div class="row"><button class="primary" id="btn-endless">∞ Endless Blink</button>' +
+    '<button id="btn-daily">☀ Daily Room' + (save.dailyDone === dailySeed() ? ' ✓ done' : '') + '</button>' +
+    '<span style="color:#b9a8dd">Endless: room after room, faster each time. Daily: one seeded room, same for everyone.</span></div>' +
     '<div class="row"><span>Difficulty:</span>' +
     DIFFICULTIES.map(d =>
       '<button class="diffbtn" data-diff="' + d.id + '" aria-pressed="' + (G.difficulty.id === d.id) + '">' +
@@ -389,6 +544,8 @@ function showMap() {
     }));
   wire('btn-ach', showAchievements);
   wire('btn-how', showHow);
+  wire('btn-endless', startEndless);
+  wire('btn-daily', startDaily);
   updateHud();
 }
 
@@ -406,17 +563,23 @@ function showAchievements() {
 function showHow() {
   panel.innerHTML =
     '<h2>How BLINK works</h2>' +
-    '<p>Stare at the room. Every few seconds the eyelids close — the room <b>blinks</b> — ' +
-    'and while they are shut, one object changes one thing: its colour, its size, which way ' +
-    'it faces, how many marks it carries, or whether it exists at all.</p>' +
-    '<p style="margin-top:8px">Click the thing that changed before the next blink. Catch it ' +
+    '<p>A thief is still in the room. Stare at the shelves. Every few seconds the eyelids ' +
+    'close — the room <b>blinks</b> — and as they sweep shut his gloved hand darts in and ' +
+    'changes one thing: its colour, its size, which way it faces, how many marks it carries, ' +
+    'how crooked it hangs, what it <i>is</i>, where it sits (he swaps neighbours), or whether ' +
+    'it exists at all (he pockets it). You glimpse the hand. Remember where it went.</p>' +
+    '<p style="margin-top:8px">Click what he touched before the next blink. Catch it ' +
     'fast for bonus points; chain catches to build your streak multiplier. Miss it and the ' +
     'change <i>settles</i> — it stays, and the next blink adds another. Three settled changes ' +
     'and the room wins. A wrong accusation costs a life.</p>' +
-    '<p style="margin-top:8px">Boss rooms are home to a Blinker, which sometimes blinks a ' +
-    '<b>decoy</b>: nothing changes at all. Then the only right move is the ' +
-    '<b>Nothing changed</b> button. Hints glimmer near a change, Freeze holds the eyelids ' +
-    'open, and the Lens magnifies whatever you hover.</p>' +
+    '<p style="margin-top:8px">Boss rooms are home to a Blinker, which sometimes sends the ' +
+    'hand in <b>empty</b>: a decoy, nothing changed. Then the only right move is the ' +
+    '<b>Nothing changed</b> button. Tools: Hints glimmer near a change, Freeze holds the ' +
+    'eyelids open, the Lens magnifies whatever you hover, and the <b>Ghost</b> hangs the room ' +
+    'as it was a blink ago, translucent, over the room as he left it.</p>' +
+    '<p style="margin-top:8px">Beyond the 24-room campaign: <b>Endless Blink</b> deals room ' +
+    'after room, faster and greedier, until he wins one; the <b>Daily Room</b> is one seeded ' +
+    'room a day, the same for everyone.</p>' +
     '<div class="row"><button class="primary" id="btn-map">House map</button></div>';
   wire('btn-map', showMap);
 }
@@ -438,6 +601,68 @@ function updateHud() {
          : n + ' unsettled change' + (n > 1 ? 's' : '') + ' in the room…')
       : '';
   }
+}
+
+// The thief's hand: a striped sleeve and a big white glove reaching in
+// from the nearest edge of the room to the thing he is touching, loot
+// sack swinging from the wrist. reach 0 = just entering, 1 = hand on it.
+function paintThiefHand(ctx, tx, ty, reach, decoy) {
+  const fromLeft = tx < 580;
+  const edgeX = fromLeft ? -40 : 1200;
+  const hx = edgeX + (tx - edgeX) * Math.min(1, reach * 1.15);
+  const hy = ty + Math.sin(reach * Math.PI) * -26;
+  ctx.save();
+  // sleeve: a fat striped arm from the edge to the wrist
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#241b42';
+  ctx.lineWidth = 74;
+  ctx.beginPath(); ctx.moveTo(edgeX, hy + 46);
+  ctx.quadraticCurveTo((edgeX + hx) / 2, hy + 84, hx, hy + 16); ctx.stroke();
+  ctx.strokeStyle = '#c8433c';
+  ctx.lineWidth = 74;
+  ctx.setLineDash([34, 40]);
+  ctx.beginPath(); ctx.moveTo(edgeX, hy + 46);
+  ctx.quadraticCurveTo((edgeX + hx) / 2, hy + 84, hx, hy + 16); ctx.stroke();
+  ctx.setLineDash([]);
+  // loot sack swinging from the wrist
+  const sx = hx + (fromLeft ? -58 : 58), sy = hy + 92;
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(hx, hy + 22); ctx.lineTo(sx, sy - 42); ctx.stroke();
+  ctx.fillStyle = '#a87c4f';
+  blob(ctx, sx, sy, 52, 58);
+  ctx.fillStyle = '#8a5a33';
+  blob(ctx, sx, sy - 52, 24, 15);
+  ctx.fillStyle = '#f2c14e';
+  ctx.font = 'bold 44px Georgia';
+  ctx.fillText('$', sx - 13, sy + 16);
+  // the white glove, fingers curled around the target
+  ctx.translate(hx, hy);
+  ctx.scale(1.3, 1.3);
+  if (!fromLeft) ctx.scale(-1, 1);
+  ctx.fillStyle = '#fff8ea';
+  ctx.strokeStyle = '#d8c9a8'; ctx.lineWidth = 4;
+  blob(ctx, 0, 0, 52, 44);                       // palm
+  ctx.stroke();
+  for (let i = 0; i < 4; i++) {                  // fingers reaching right
+    const fy = -36 + i * 23;
+    ctx.save();
+    ctx.translate(38, fy);
+    ctx.rotate(0.5 - i * 0.22);
+    rr(ctx, 0, -10, 62, 20, 10); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();                                    // thumb underneath
+  ctx.translate(16, 36); ctx.rotate(-0.7);
+  rr(ctx, 0, -10, 54, 20, 10); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#e8a33d';                     // cuff
+  rr(ctx, -72, -34, 30, 76, 9); ctx.fill();
+  if (decoy) {
+    ctx.fillStyle = '#17122c';
+    ctx.font = 'bold 30px Georgia';
+    ctx.fillText('?', 62, -52);
+  }
+  ctx.restore();
 }
 
 // ---- rendering -----------------------------------------------------------
@@ -498,6 +723,65 @@ function draw(now, dt) {
     blob(ctx, p.x, p.y, p.r, p.r);
   }
   ctx.globalAlpha = 1;
+
+  // THE GHOST: the room as it was, translucent over the room as he left it
+  if (now < G.ghostUntil && G.mode === 'play') {
+    ctx.fillStyle = 'rgba(127,212,193,0.10)';
+    ctx.fillRect(0, 0, 1160, 640);
+    for (const p of G.pending) {
+      if (p.decoy || !p.ghostBefore) continue;
+      for (const ghost of p.ghostBefore) {
+        if (ghost.present) {
+          ctx.save();
+          ctx.globalAlpha = 0.55;
+          paintObject(ctx, ghost, now);
+          ctx.restore();
+        }
+        ctx.strokeStyle = 'rgba(127,212,193,0.95)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([8, 7]);
+        ctx.beginPath();
+        ctx.arc(ghost.x, ghost.y, ghost.size * 1.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (p.obj2) {
+        // the swap arc: where the two things crossed
+        ctx.strokeStyle = 'rgba(127,212,193,0.8)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([3, 9]);
+        ctx.beginPath();
+        ctx.moveTo(p.obj.x, p.obj.y - 30);
+        ctx.quadraticCurveTo((p.obj.x + p.obj2.x) / 2,
+          Math.min(p.obj.y, p.obj2.y) - 120, p.obj2.x, p.obj2.y - 30);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.fillStyle = '#7fd4c1';
+    ctx.font = 'bold 23px Georgia';
+    ctx.fillText('👻 ghost: the room as it was', 28, 612);
+  }
+
+  // wet footprints, fading: he came from the door, he went to the shelf
+  if (G.thief && G.mode === 'play' && !SHOT) {
+    const age = now - G.thief.born;
+    if (age > 500 && age < 3400) {
+      const fade = 1 - (age - 500) / 2900;
+      ctx.fillStyle = 'rgba(20,16,40,' + (0.5 * fade) + ')';
+      for (let i = 0; i < 7; i++) {
+        const t = i / 6;
+        const fx = 60 + (G.thief.x - 60) * t + (i % 2 ? 16 : -16);
+        const fy = 622 - (622 - (G.thief.y + 74)) * t * t;
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(Math.atan2(G.thief.y + 74 - 622, G.thief.x - 60) + Math.PI / 2);
+        blob(ctx, 0, 0, 9, 17);
+        blob(ctx, 0, -20, 7, 8);
+        ctx.restore();
+      }
+    }
+  }
 
   // brass keyboard ring
   if (G.mode === 'play') {
@@ -567,6 +851,9 @@ function draw(now, dt) {
       const edgeY2 = 640 - edgeY;
       ctx.beginPath(); ctx.moveTo(x, edgeY2); ctx.lineTo(x - 7, edgeY2 - 26); ctx.stroke();
     }
+    // THE THIEF'S HAND darts in through the closing lids, grabs, and is
+    // gone before they open. Glimpse where it went — that is the game.
+    if (G.thief) paintThiefHand(ctx, G.thief.x, G.thief.y, shut, G.thief.decoy);
   }
 
   // blink countdown bar
@@ -610,24 +897,18 @@ document.addEventListener('keydown', evt => {
   else if (evt.key === 'f' || evt.key === 'F') useFreeze();
   else if (evt.key === 'l' || evt.key === 'L') { G.lens = !G.lens; if (G.mode === 'play') renderPlayPanel(); }
   else if (evt.key === 'n' || evt.key === 'N') accuseNothing();
+  else if (evt.key === 'g' || evt.key === 'G') useGhost();
 });
 
 // ---- screenshot staging --------------------------------------------------
-// ?shot=cover|boss|lens|map&seed=1 stages a real gameplay moment (the same
-// code paths a player reaches) so the entry screenshots show the hook
-// happening: a blink landing, caught changes circled, a decoy bluff.
+// ?shot=thief|swap|boss|lens&seed=1 stages a real gameplay moment (the
+// same code paths a player reaches) so every entry screenshot shows the
+// hook happening: the thief's hand darting in through the closing lids,
+// a swap under the Ghost, a decoy bluff, the lens on the final boss.
 function stageShot() {
   document.querySelector('footer').style.display = 'none';
-  if (SHOT === 'map') {
-    save.stars = { 0: 3, 1: 2, 2: 3, 3: 2, 4: 1, 5: 2, 6: 3, 7: 2 };
-    save.best = { 0: 940, 2: 1210, 5: 1080 };
-    save.totalScore = 6840;
-    document.getElementById('stage').style.display = 'none';
-    showMap();
-    return;
-  }
-  const roomFor = { cover: 1, boss: 8, lens: 6 };
-  startRoom(roomFor[SHOT] !== undefined ? roomFor[SHOT] : 1);
+  const roomFor = { thief: 22, swap: 21, boss: 11, lens: 23 };
+  startRoom(roomFor[SHOT] !== undefined ? roomFor[SHOT] : 22);
   G.rng = makeRng(SEED + '|shot|' + SHOT);
   // two changes already caught and circled, one fresh blink pending
   let lastCaught = null;
@@ -636,19 +917,35 @@ function stageShot() {
     if (!change.obj.present) change.obj.present = true;
     lastCaught = change;
     G.circles.push({ x: change.obj.x, y: change.obj.y, r: change.obj.size * 1.45, born: performance.now() - 900 });
+    if (change.obj2) {
+      G.circles.push({ x: change.obj2.x, y: change.obj2.y, r: change.obj2.size * 1.45, born: performance.now() - 900 });
+    }
     G.found++; G.streak++;
   }
   G.score = 640;
   if (SHOT === 'boss') {
-    G.pending.push({ obj: null, trait: 'decoy', decoy: true, text: 'nothing changed' });
-    showBanner('IT BLINKED… DID IT?', 'decoy');
-    showToast('The Night Blinker blinks. Did anything actually change?');
+    const anyObj = G.built.objects[30];
+    G.thief = { x: anyObj.x, y: anyObj.y, decoy: true, born: performance.now() };
+    G.pending.push({ obj: null, trait: 'decoy', decoy: true, ghostBefore: [], text: 'nothing changed' });
+    showBanner('THE HAND DARTED IN… DID IT TOUCH ANYTHING?', 'decoy');
+    showToast('The Night Blinker sends the hand in empty. Accuse nothing — if you dare.');
+  } else if (SHOT === 'swap') {
+    // force a real swap, then hang the Ghost over it
+    let change = mutate();
+    let guard = 0;
+    while (change.trait !== 'swap' && guard++ < 60) change = mutate();
+    G.pending.push(change);
+    G.thief = { x: change.obj.x, y: change.obj.y, decoy: false, born: performance.now() };
+    G.ghostUntil = performance.now() + 60000;
+    showBanner('HE SWAPPED TWO THINGS — THE GHOST REMEMBERS');
+    showToast('Ghost up: the room as it was, over the room as he left it.');
   } else {
     let change = mutate();
     while (!change.obj.present) { change.obj.present = true; change = mutate(); }
     G.pending.push(change);
-    showBanner('IT BLINKED — WHAT CHANGED?');
-    showToast('Caught: ' + lastCaught.text + ' — one more change is hiding.');
+    G.thief = { x: change.obj.x, y: change.obj.y, decoy: false, born: performance.now() };
+    showBanner('IT BLINKED — WHAT DID HE TOUCH?');
+    showToast('Caught: ' + lastCaught.text + ' — the hand is already back in.');
   }
   if (SHOT === 'lens') {
     G.lens = true;
@@ -658,7 +955,19 @@ function stageShot() {
     renderPlayPanel();
   }
   G.blinkIn = G.blinkEvery * 0.62;
-  G.blinkAnim = SHOT === 'cover' ? 0.9 : 0;
+  // thief + boss shots freeze mid-blink: lids sweeping, hand inside
+  G.blinkAnim = (SHOT === 'thief' || SHOT === 'boss') ? 0.78 : 0;
+  // keep the staged banner + toast up until the shutter fires
+  const bannerText = banner.textContent, bannerCls = banner.className;
+  const toastText = toast.textContent;
+  const hold = () => {
+    banner.textContent = bannerText; banner.className = bannerCls;
+    banner.style.opacity = '1';
+    toast.textContent = toastText; toast.className = 'show';
+    toast.style.opacity = '1';
+  };
+  hold();
+  setInterval(hold, 300);
   updateHud();
 }
 

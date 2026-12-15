@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BLINK — the room changes when it blinks</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%23fff8ea'/%3E%3Ccircle cx='50' cy='50' r='18' fill='%231d1830'/%3E%3C/svg%3E">
+<title>BLINK — a thief is still in the room</title>
 <style>
   :root{
     --ink:#1d1830; --paper:#f6ecd9; --gold:#e8a33d; --red:#c8433c;
@@ -60,7 +61,7 @@
   #panel p{font-size:16.5px; line-height:1.45; color:#e9dcc0;}
   .row{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center;}
   .diffbtn[aria-pressed="true"]{background:var(--gold); color:#2a1a05; font-weight:bold; border-color:#b97a24;}
-  #mapgrid{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:12px;}
+  #mapgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:12px;}
   .house h3{font-size:17px; letter-spacing:1px; color:var(--gold); margin-bottom:7px;}
   .roomcard{display:block; width:100%; text-align:left; margin-bottom:8px; padding:10px 12px; font-size:15px;}
   .roomcard .stars{color:var(--gold); letter-spacing:2px;}
@@ -81,8 +82,8 @@
 <body>
 <header>
   <h1>BL<span class="eye">◉</span>NK</h1>
-  <p class="tagline">Every few seconds the room <b>blinks</b>, and one thing in it changes.
-     Catch what moved before it changes back.</p>
+  <p class="tagline">A thief is still in the room. Every time it <b>blinks</b>, his hand
+     darts in and changes one thing — catch what he touched.</p>
 </header>
 
 <div id="hud">
@@ -97,18 +98,20 @@
 
 <div id="stage">
   <canvas id="room" width="1160" height="640"></canvas>
-  <div id="banner">IT BLINKED — WHAT CHANGED?</div>
+  <div id="banner">IT BLINKED — WHAT DID HE TOUCH?</div>
   <div id="toast"></div>
 </div>
 
 <div id="panel"></div>
 
 <footer>
-  Click (or tap) the thing that changed. <kbd>←↑↓→</kbd> move the brass ring, <kbd>Space</kbd> accuses,
-  <kbd>H</kbd> hint, <kbd>F</kbd> freeze the blink, <kbd>L</kbd> lens. A wrong accusation costs a life.
+  Click (or tap) what the thief touched. <kbd>←↑↓→</kbd> move the brass ring, <kbd>Space</kbd> accuses,
+  <kbd>H</kbd> hint, <kbd>F</kbd> freeze the blink, <kbd>G</kbd> ghost of last blink, <kbd>L</kbd> lens,
+  <kbd>N</kbd> nothing changed. A wrong accusation costs a life.
   If the next blink lands first, the change settles in and a new one joins it — three unsettled
-  changes and the room wins. Boss rooms blink decoys: sometimes nothing changed at all, and the
-  brave move is to accuse <i>nothing</i> with the “Nothing changed” button.
+  changes and the room wins. Boss Blinkers send the hand in empty: sometimes he touched nothing
+  at all, and the brave move is to accuse <i>nothing</i>. 24 rooms, 6 houses, 6 boss rooms —
+  plus Endless Blink and the Daily Room.
 </footer>
 
 <script src="src/rng.js"></script>

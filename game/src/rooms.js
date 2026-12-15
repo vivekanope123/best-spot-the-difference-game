@@ -1,15 +1,19 @@
-// BLINK — the four houses and their twelve rooms. Each room is a themed
-// shelf-wall: rows of shelves, a window or arch, hanging things, and a floor
-// row, filled procedurally from the room's seed with that theme's objects.
-// The last room of every house is a boss room: the house's Blinker lives
-// there, blinks faster, and sometimes blinks a decoy — nothing changes.
+// BLINK — six houses, twenty-four rooms, and a thief still inside.
+// Each room is a themed shelf-wall: rows of shelves, a window or arch,
+// hanging things, and a floor row, filled procedurally from the room's
+// seed with that theme's objects. The last room of every house is a boss
+// room: the house's Blinker lives there, blinks faster, swaps and morphs
+// things, and sometimes blinks a decoy — the thief's hand darts in and
+// touches nothing at all.
 'use strict';
 
 const HOUSES = [
-  { name: 'House of Breakfast', rooms: [0, 1, 2] },
-  { name: 'House of Gardens', rooms: [3, 4, 5] },
-  { name: 'House of Night', rooms: [6, 7, 8] },
-  { name: 'House of Voyages', rooms: [9, 10, 11] },
+  { name: 'House of Breakfast', rooms: [0, 1, 2, 3] },
+  { name: 'House of Gardens', rooms: [4, 5, 6, 7] },
+  { name: 'House of Night', rooms: [8, 9, 10, 11] },
+  { name: 'House of Voyages', rooms: [12, 13, 14, 15] },
+  { name: 'House of Winter', rooms: [16, 17, 18, 19] },
+  { name: 'House of the Circus', rooms: [20, 21, 22, 23] },
 ];
 
 // diffs: changes to catch to clear the room. blinkMs: time between blinks
@@ -24,6 +28,10 @@ const ROOMS = [
     wall: '#4a3566', wall2: '#5d4480', shelf: '#37264e', accent: '#d96c9e',
     diffs: 6, blinkMs: 8500, subtle: 0, objects: 48,
     blurb: 'Books lean, the cat pretends to sleep, the clock lies about the hour.' },
+  { name: 'The Jam Cupboard', house: 0, kinds: ['jar', 'candle', 'cup', 'mushroom', 'cake', 'bell'],
+    wall: '#6e3b52', wall2: '#874a66', shelf: '#522a3c', accent: '#f2c14e',
+    diffs: 7, blinkMs: 8000, subtle: 1, objects: 62,
+    blurb: 'Preserves in rows, candles between them, and a thief with a sweet tooth.' },
   { name: 'BOSS: The Breakfast Blinker', house: 0, boss: true,
     kinds: ['cup', 'teapot', 'cake', 'jar', 'cat', 'clock', 'flower'],
     wall: '#8a3324', wall2: '#a8442f', shelf: '#66251a', accent: '#f2c14e',
@@ -37,6 +45,10 @@ const ROOMS = [
     wall: '#5d5a2e', wall2: '#73703a', shelf: '#47451f', accent: '#e8a33d',
     diffs: 7, blinkMs: 8000, subtle: 1, objects: 54,
     blurb: 'Keys, umbrellas and an owl who has seen the blink and says nothing.' },
+  { name: 'The Bee Wall', house: 1, kinds: ['flower', 'snail', 'mushroom', 'jar', 'tree', 'bell'],
+    wall: '#4d5d26', wall2: '#617538', shelf: '#39461c', accent: '#f2c14e',
+    diffs: 8, blinkMs: 7500, subtle: 1, objects: 66,
+    blurb: 'Honey jars, snails at full speed, and a hand that keeps swapping the flowers.' },
   { name: 'BOSS: The Garden Blinker', house: 1, boss: true,
     kinds: ['flower', 'plant', 'tree', 'cat', 'balloon', 'umbrella', 'owl'],
     wall: '#1f4d3a', wall2: '#28614a', shelf: '#173b2c', accent: '#d96c9e',
@@ -50,6 +62,10 @@ const ROOMS = [
     wall: '#5c2e4d', wall2: '#723a5f', shelf: '#47233c', accent: '#e8a33d',
     diffs: 8, blinkMs: 7500, subtle: 2, objects: 58,
     blurb: 'Guitars gain strings mid-song. The chairs turn to listen.' },
+  { name: 'The Candle Stair', house: 2, kinds: ['candle', 'key', 'owl', 'book', 'gem', 'clock'],
+    wall: '#33244d', wall2: '#433064', shelf: '#261a3a', accent: '#ff9a3d',
+    diffs: 9, blinkMs: 7000, subtle: 2, objects: 70,
+    blurb: 'A stair of candles. Every blink, one flame is somewhere it was not.' },
   { name: 'BOSS: The Night Blinker', house: 2, boss: true,
     kinds: ['moon', 'star', 'owl', 'cat', 'lamp', 'clock', 'key'],
     wall: '#191233', wall2: '#241b42', shelf: '#120d26', accent: '#b9a8dd',
@@ -63,11 +79,49 @@ const ROOMS = [
     wall: '#6b3a5c', wall2: '#834a72', shelf: '#522c46', accent: '#f2c14e',
     diffs: 9, blinkMs: 7000, subtle: 2, objects: 66,
     blurb: 'Every toy up here was left mid-game, and the game is still going.' },
-  { name: 'BOSS: The First Blinker', house: 3, boss: true,
+  { name: 'The Map Room', house: 3, kinds: ['anchor', 'boat', 'gem', 'picture', 'key', 'candle'],
+    wall: '#2c4a5e', wall2: '#395d75', shelf: '#203847', accent: '#e8a33d',
+    diffs: 10, blinkMs: 6500, subtle: 2, objects: 74,
+    blurb: 'Anchors, charts and gems. The thief redraws the coast while you blink.' },
+  { name: 'BOSS: The Voyage Blinker', house: 3, boss: true,
     kinds: ['cat', 'owl', 'moon', 'key', 'clock', 'rocket', 'boat', 'cake', 'guitar', 'star'],
     wall: '#3d1030', wall2: '#52173f', shelf: '#2c0b22', accent: '#ff8a7a',
     diffs: 12, blinkMs: 5500, subtle: 2, objects: 74, decoy: 0.45,
-    blurb: 'The eye that taught every room to blink. It blinks first and explains never.' },
+    blurb: 'It has sailed every shelf in the house and stolen from all of them.' },
+  { name: 'The Snow Porch', house: 4, kinds: ['candle', 'bell', 'tree', 'cup', 'snail', 'lamp'],
+    wall: '#33506b', wall2: '#416582', shelf: '#274052', accent: '#bfe3ea',
+    diffs: 9, blinkMs: 7000, subtle: 2, objects: 64,
+    blurb: 'Boots by the door, bells on the rail, wet footprints that were not there before.' },
+  { name: 'The Mitten Drawer', house: 4, kinds: ['balloon', 'crown', 'cup', 'cat', 'gem', 'book'],
+    wall: '#4a3a6b', wall2: '#5d4a85', shelf: '#372a52', accent: '#d96c9e',
+    diffs: 10, blinkMs: 6500, subtle: 2, objects: 68,
+    blurb: 'Everything in pairs, until the blink. Then one of every pair is lying.' },
+  { name: 'The Frozen Fountain', house: 4, kinds: ['gem', 'moon', 'fish', 'candle', 'star', 'anchor'],
+    wall: '#1f3d54', wall2: '#2a5069', shelf: '#172f40', accent: '#7fd4c1',
+    diffs: 11, blinkMs: 6000, subtle: 2, objects: 76,
+    blurb: 'Gems frozen mid-splash. The thief chips one loose per blink.' },
+  { name: 'BOSS: The Winter Blinker', house: 4, boss: true,
+    kinds: ['candle', 'bell', 'gem', 'owl', 'moon', 'crown', 'tree', 'key'],
+    wall: '#14283d', wall2: '#1d3752', shelf: '#0e1d2c', accent: '#bfe3ea',
+    diffs: 13, blinkMs: 5200, subtle: 2, objects: 82, decoy: 0.45,
+    blurb: 'Its hand is cold, quick, and already inside your coat pocket.' },
+  { name: 'The Ticket Booth', house: 5, kinds: ['drum', 'balloon', 'crown', 'bell', 'cake', 'star'],
+    wall: '#7a2e35', wall2: '#94404a', shelf: '#5c2229', accent: '#f2c14e',
+    diffs: 10, blinkMs: 6500, subtle: 2, objects: 72,
+    blurb: 'Drums, crowns and tickets. The thief works the booth between blinks.' },
+  { name: 'The Prop Trunk', house: 5, kinds: ['guitar', 'umbrella', 'crown', 'gem', 'rocket', 'cat', 'drum'],
+    wall: '#5e2e5c', wall2: '#753b72', shelf: '#472345', accent: '#ff8a7a',
+    diffs: 11, blinkMs: 6000, subtle: 2, objects: 78,
+    blurb: 'Every prop from every act, swapped around by a hand in a white glove.' },
+  { name: 'The Hall of Mirrors', house: 5, kinds: ['gem', 'moon', 'owl', 'candle', 'crown', 'picture', 'key'],
+    wall: '#2e2e5c', wall2: '#3d3d75', shelf: '#222247', accent: '#d96c9e',
+    diffs: 12, blinkMs: 5600, subtle: 2, objects: 84,
+    blurb: 'Half the room is reflection. The thief only ever touches the real half.' },
+  { name: 'BOSS: The First Blinker', house: 5, boss: true,
+    kinds: ['cat', 'owl', 'moon', 'key', 'clock', 'rocket', 'crown', 'gem', 'drum', 'candle', 'anchor', 'snail'],
+    wall: '#2c0b22', wall2: '#401231', shelf: '#1f0818', accent: '#ff8a7a',
+    diffs: 15, blinkMs: 4800, subtle: 2, objects: 92, decoy: 0.5,
+    blurb: 'The eye that taught every room to blink, and the hand that taught it to steal.' },
 ];
 
 const DIFFICULTIES = [
@@ -109,6 +163,7 @@ function buildRoom(roomIdx, seedText) {
         colorIdx: rng.int(0, PALETTE.length - 1),
         marks: rng.int(1, 5),
         flip: rng.chance(0.5),
+        rot: 0,
         present: true,
         shelf: r,
       });
@@ -208,6 +263,7 @@ function paintObject(ctx, obj, t) {
   ctx.fillStyle = '#00000033';
   blob(ctx, 0, obj.size * 0.94 - bob, obj.size * 0.78, obj.size * 0.16);
   if (obj.flip) ctx.scale(-1, 1);
+  if (obj.rot) ctx.rotate(obj.rot);
   ctx.scale(obj.size, obj.size);
   ctx.lineJoin = 'round';
   PAINTERS[obj.kind](ctx, PALETTE[obj.colorIdx], obj.marks);
