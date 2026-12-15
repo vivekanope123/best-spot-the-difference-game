@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLINK — the room changes when it blinks</title>
+<style>
+  :root{
+    --ink:#1d1830; --paper:#f6ecd9; --gold:#e8a33d; --red:#c8433c;
+    --teal:#2e7f7a; --plum:#4a3566; --cream:#fff8ea;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:radial-gradient(1200px 700px at 50% -10%, #3a2c5c 0%, #211a3d 55%, #17122c 100%);
+    color:var(--cream); font-family:Georgia,'Times New Roman',serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center;
+    padding:14px 10px 22px; user-select:none; -webkit-user-select:none;
+  }
+  header{width:min(1180px,98vw); display:flex; align-items:flex-end; gap:18px; flex-wrap:wrap;}
+  h1{font-size:52px; letter-spacing:6px; line-height:.95; color:var(--cream);
+     text-shadow:0 3px 0 #00000055, 0 0 26px #e8a33d66;}
+  h1 .eye{color:var(--gold);}
+  .tagline{font-size:19px; font-style:italic; color:#e9dcc0; max-width:640px; padding-bottom:6px;}
+  .tagline b{color:var(--gold); font-style:normal;}
+  #hud{width:min(1180px,98vw); display:flex; gap:10px; flex-wrap:wrap; margin:12px 0 10px; align-items:stretch;}
+  .stat{background:#2c2149ee; border:1px solid #6b579e; border-radius:12px; padding:7px 14px; min-width:104px;}
+  .stat .k{font-size:11px; letter-spacing:2px; color:#b9a8dd; text-transform:uppercase;}
+  .stat .v{font-size:24px; font-weight:bold; line-height:1.1;}
+  .stat.warn .v{color:#ff8a7a;}
+  #blinkbar-wrap{flex:1 1 240px; background:#2c2149ee; border:1px solid #6b579e; border-radius:12px; padding:7px 14px;}
+  #blinkbar-wrap .k{font-size:11px; letter-spacing:2px; color:#b9a8dd; text-transform:uppercase;}
+  #blinkbar{height:14px; background:#191233; border-radius:7px; margin-top:5px; overflow:hidden;}
+  #blinkfill{height:100%; width:100%; background:linear-gradient(90deg,var(--teal),var(--gold),var(--red));
+             border-radius:7px; transition:width .12s linear;}
+  button{font-family:inherit; cursor:pointer; border-radius:12px; border:1px solid #6b579e;
+         background:#3a2c5c; color:var(--cream); font-size:16px; padding:9px 16px;}
+  button:hover{background:#4a386e;}
+  button:disabled{opacity:.42; cursor:default;}
+  button.primary{background:var(--gold); color:#2a1a05; border-color:#b97a24; font-weight:bold;}
+  button.primary:hover{background:#f2b556;}
+  #stage{position:relative; width:min(1180px,98vw);}
+  canvas#room{width:100%; display:block; border-radius:16px; border:3px solid #6b579e;
+              box-shadow:0 18px 50px #00000088, inset 0 0 0 2px #00000033; background:#241b42;
+              cursor:crosshair; touch-action:none;}
+  #banner{position:absolute; left:50%; top:22px; transform:translateX(-50%) rotate(-1.2deg);
+          background:var(--red); color:#fff; font-size:30px; font-weight:bold; letter-spacing:2px;
+          padding:8px 26px; border-radius:10px; border:3px solid #fff3; box-shadow:0 8px 24px #000a;
+          opacity:0; pointer-events:none; transition:opacity .15s; white-space:nowrap;}
+  #banner.show{opacity:1;}
+  #banner.good{background:var(--teal);}
+  #banner.decoy{background:var(--plum);}
+  #toast{position:absolute; left:50%; bottom:20px; transform:translateX(-50%);
+         background:#17122cee; border:1px solid var(--gold); color:var(--cream);
+         font-size:18px; padding:9px 20px; border-radius:999px; opacity:0; pointer-events:none;
+         transition:opacity .2s; white-space:nowrap; max-width:94%;}
+  #toast.show{opacity:1;}
+  #panel{width:min(1180px,98vw); margin-top:12px; background:#2c2149ee; border:1px solid #6b579e;
+         border-radius:16px; padding:16px 20px;}
+  #panel h2{font-size:26px; margin-bottom:6px;}
+  #panel p{font-size:16.5px; line-height:1.45; color:#e9dcc0;}
+  .row{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center;}
+  .diffbtn[aria-pressed="true"]{background:var(--gold); color:#2a1a05; font-weight:bold; border-color:#b97a24;}
+  #mapgrid{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:12px;}
+  .house h3{font-size:17px; letter-spacing:1px; color:var(--gold); margin-bottom:7px;}
+  .roomcard{display:block; width:100%; text-align:left; margin-bottom:8px; padding:10px 12px; font-size:15px;}
+  .roomcard .stars{color:var(--gold); letter-spacing:2px;}
+  .roomcard.boss{border-color:var(--red); background:#47253f;}
+  .roomcard.locked{opacity:.45;}
+  .roomcard small{display:block; color:#b9a8dd; margin-top:2px;}
+  #achgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:9px; margin-top:10px;}
+  .ach{border:1px solid #6b579e; border-radius:10px; padding:9px 12px; font-size:14.5px; background:#241b42;}
+  .ach.got{border-color:var(--gold); background:#3d2f14;}
+  .ach b{display:block; font-size:15.5px;}
+  .ach span{color:#b9a8dd;}
+  .ach.got span{color:#e9dcc0;}
+  footer{width:min(1180px,98vw); margin-top:12px; font-size:14px; color:#9d8cc4; line-height:1.5;}
+  kbd{background:#17122c; border:1px solid #6b579e; border-bottom-width:3px; border-radius:5px; padding:0 6px;}
+  @media (max-width:760px){ h1{font-size:38px;} #mapgrid{grid-template-columns:repeat(2,1fr);} #banner{font-size:21px;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>BL<span class="eye">◉</span>NK</h1>
+  <p class="tagline">Every few seconds the room <b>blinks</b>, and one thing in it changes.
+     Catch what moved before it changes back.</p>
+</header>
+
+<div id="hud">
+  <div class="stat"><div class="k">Room</div><div class="v" id="hud-room">—</div></div>
+  <div class="stat"><div class="k">Found</div><div class="v" id="hud-found">0 / 0</div></div>
+  <div class="stat"><div class="k">Lives</div><div class="v" id="hud-lives">♥♥♥</div></div>
+  <div class="stat"><div class="k">Streak</div><div class="v" id="hud-streak">×1</div></div>
+  <div class="stat"><div class="k">Score</div><div class="v" id="hud-score">0</div></div>
+  <div id="blinkbar-wrap"><div class="k" id="blinklabel">Next blink</div>
+    <div id="blinkbar"><div id="blinkfill"></div></div></div>
+</div>
+
+<div id="stage">
+  <canvas id="room" width="1160" height="640"></canvas>
+  <div id="banner">IT BLINKED — WHAT CHANGED?</div>
+  <div id="toast"></div>
+</div>
+
+<div id="panel"></div>
+
+<footer>
+  Click (or tap) the thing that changed. <kbd>←↑↓→</kbd> move the brass ring, <kbd>Space</kbd> accuses,
+  <kbd>H</kbd> hint, <kbd>F</kbd> freeze the blink, <kbd>L</kbd> lens. A wrong accusation costs a life.
+  If the next blink lands first, the change settles in and a new one joins it — three unsettled
+  changes and the room wins. Boss rooms blink decoys: sometimes nothing changed at all, and the
+  brave move is to accuse <i>nothing</i> with the “Nothing changed” button.
+</footer>
+
+<script src="src/rng.js"></script>
+<script src="src/paint.js"></script>
+<script src="src/rooms.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>

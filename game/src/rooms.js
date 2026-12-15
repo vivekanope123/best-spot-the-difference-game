@@ -1,0 +1,215 @@
+// BLINK — the four houses and their twelve rooms. Each room is a themed
+// shelf-wall: rows of shelves, a window or arch, hanging things, and a floor
+// row, filled procedurally from the room's seed with that theme's objects.
+// The last room of every house is a boss room: the house's Blinker lives
+// there, blinks faster, and sometimes blinks a decoy — nothing changes.
+'use strict';
+
+const HOUSES = [
+  { name: 'House of Breakfast', rooms: [0, 1, 2] },
+  { name: 'House of Gardens', rooms: [3, 4, 5] },
+  { name: 'House of Night', rooms: [6, 7, 8] },
+  { name: 'House of Voyages', rooms: [9, 10, 11] },
+];
+
+// diffs: changes to catch to clear the room. blinkMs: time between blinks
+// on the middle difficulty. subtle: 0 obvious changes, 1 mixed, 2 sneaky
+// ones (marks, facing, small size) join the pool.
+const ROOMS = [
+  { name: 'The Pantry', house: 0, kinds: ['jar', 'bottle', 'cup', 'teapot', 'cake'],
+    wall: '#7a4a2c', wall2: '#96603a', shelf: '#5a3a22', accent: '#e8a33d',
+    diffs: 5, blinkMs: 9000, subtle: 0, objects: 42,
+    blurb: 'Jars, bottles and one smug teapot. The room is just learning to blink.' },
+  { name: 'The Reading Nook', house: 0, kinds: ['book', 'lamp', 'clock', 'cup', 'cat', 'picture'],
+    wall: '#4a3566', wall2: '#5d4480', shelf: '#37264e', accent: '#d96c9e',
+    diffs: 6, blinkMs: 8500, subtle: 0, objects: 48,
+    blurb: 'Books lean, the cat pretends to sleep, the clock lies about the hour.' },
+  { name: 'BOSS: The Breakfast Blinker', house: 0, boss: true,
+    kinds: ['cup', 'teapot', 'cake', 'jar', 'cat', 'clock', 'flower'],
+    wall: '#8a3324', wall2: '#a8442f', shelf: '#66251a', accent: '#f2c14e',
+    diffs: 8, blinkMs: 7000, subtle: 1, objects: 54, decoy: 0.3,
+    blurb: 'It blinks over toast. Sometimes it blinks and changes nothing — accuse nothing, if you dare.' },
+  { name: 'The Greenhouse', house: 1, kinds: ['plant', 'flower', 'tree', 'jar', 'balloon'],
+    wall: '#2e5d46', wall2: '#3a7357', shelf: '#224733', accent: '#a8d86e',
+    diffs: 6, blinkMs: 8500, subtle: 1, objects: 50,
+    blurb: 'Everything grows here, including, occasionally, an extra petal.' },
+  { name: 'The Potting Shed', house: 1, kinds: ['plant', 'key', 'umbrella', 'jar', 'owl', 'flower'],
+    wall: '#5d5a2e', wall2: '#73703a', shelf: '#47451f', accent: '#e8a33d',
+    diffs: 7, blinkMs: 8000, subtle: 1, objects: 54,
+    blurb: 'Keys, umbrellas and an owl who has seen the blink and says nothing.' },
+  { name: 'BOSS: The Garden Blinker', house: 1, boss: true,
+    kinds: ['flower', 'plant', 'tree', 'cat', 'balloon', 'umbrella', 'owl'],
+    wall: '#1f4d3a', wall2: '#28614a', shelf: '#173b2c', accent: '#d96c9e',
+    diffs: 9, blinkMs: 6500, subtle: 1, objects: 60, decoy: 0.35,
+    blurb: 'It hides behind the flowers and blinks the whole garden at you.' },
+  { name: 'The Observatory', house: 2, kinds: ['star', 'moon', 'rocket', 'book', 'lamp', 'clock'],
+    wall: '#232a52', wall2: '#2e3868', shelf: '#1a2040', accent: '#f2c14e',
+    diffs: 7, blinkMs: 8000, subtle: 1, objects: 56,
+    blurb: 'Stars gain points. Moons lose craters. The rocket is not to be trusted.' },
+  { name: 'The Music Room', house: 2, kinds: ['guitar', 'lamp', 'picture', 'chair', 'cat', 'balloon'],
+    wall: '#5c2e4d', wall2: '#723a5f', shelf: '#47233c', accent: '#e8a33d',
+    diffs: 8, blinkMs: 7500, subtle: 2, objects: 58,
+    blurb: 'Guitars gain strings mid-song. The chairs turn to listen.' },
+  { name: 'BOSS: The Night Blinker', house: 2, boss: true,
+    kinds: ['moon', 'star', 'owl', 'cat', 'lamp', 'clock', 'key'],
+    wall: '#191233', wall2: '#241b42', shelf: '#120d26', accent: '#b9a8dd',
+    diffs: 10, blinkMs: 6000, subtle: 2, objects: 64, decoy: 0.4,
+    blurb: 'The dark itself blinks. Half its blinks are lies told in the dark.' },
+  { name: 'The Harbour Office', house: 3, kinds: ['boat', 'fish', 'house', 'lamp', 'key', 'picture'],
+    wall: '#24506b', wall2: '#2f6486', shelf: '#1a3c52', accent: '#7fd4c1',
+    diffs: 8, blinkMs: 7500, subtle: 2, objects: 60,
+    blurb: 'Boats change their sails. Fish change their stripes. Tides change everything else.' },
+  { name: 'The Toy Attic', house: 3, kinds: ['rocket', 'balloon', 'cake', 'star', 'house', 'umbrella', 'key'],
+    wall: '#6b3a5c', wall2: '#834a72', shelf: '#522c46', accent: '#f2c14e',
+    diffs: 9, blinkMs: 7000, subtle: 2, objects: 66,
+    blurb: 'Every toy up here was left mid-game, and the game is still going.' },
+  { name: 'BOSS: The First Blinker', house: 3, boss: true,
+    kinds: ['cat', 'owl', 'moon', 'key', 'clock', 'rocket', 'boat', 'cake', 'guitar', 'star'],
+    wall: '#3d1030', wall2: '#52173f', shelf: '#2c0b22', accent: '#ff8a7a',
+    diffs: 12, blinkMs: 5500, subtle: 2, objects: 74, decoy: 0.45,
+    blurb: 'The eye that taught every room to blink. It blinks first and explains never.' },
+];
+
+const DIFFICULTIES = [
+  { id: 'gentle', name: 'Gentle', blinkScale: 1.45, diffDelta: -1, lives: 4,
+    note: 'Slower blinks, one fewer change, four lives.' },
+  { id: 'steady', name: 'Steady', blinkScale: 1.0, diffDelta: 0, lives: 3,
+    note: 'The room as it intends to be blinked at.' },
+  { id: 'frenzied', name: 'Frenzied', blinkScale: 0.68, diffDelta: 2, lives: 3,
+    note: 'Fast blinks, two extra changes, double score.' },
+];
+
+// Lay a room out: shelf rows across the wall, each shelf a run of objects
+// with jittered spacing, plus a floor row of bigger things. Returns the
+// object list; every object carries its five traits and its click radius.
+function buildRoom(roomIdx, seedText) {
+  const room = ROOMS[roomIdx];
+  const rng = makeRng(seedText + '|' + room.name);
+  const W = 1160, H = 640;
+  const objects = [];
+  const rows = 4;
+  const shelfYs = [];
+  for (let r = 0; r < rows; r++) shelfYs.push(150 + r * 118);
+  const perRow = Math.ceil(room.objects / rows);
+  let id = 0;
+  for (let r = 0; r < rows; r++) {
+    const yBase = shelfYs[r];
+    const n = r === rows - 1 ? room.objects - perRow * (rows - 1) : perRow;
+    const margin = 64;
+    const step = (W - margin * 2) / n;
+    for (let i = 0; i < n; i++) {
+      const big = r === rows - 1;
+      const size = rng.range(big ? 40 : 30, big ? 52 : 42);
+      objects.push({
+        id: id++,
+        kind: rng.pick(room.kinds),
+        x: margin + step * (i + 0.5) + rng.range(-step * 0.16, step * 0.16),
+        y: yBase - size * 0.72 + rng.range(-4, 4),
+        size,
+        colorIdx: rng.int(0, PALETTE.length - 1),
+        marks: rng.int(1, 5),
+        flip: rng.chance(0.5),
+        present: true,
+        shelf: r,
+      });
+    }
+  }
+  return { room, objects, shelfYs, W, H };
+}
+
+// The wall behind the objects: gradient, wallpaper diamonds, an arched
+// window with the house's accent sky, shelf boards with brackets, a rug.
+function paintBackdrop(ctx, built) {
+  const { room, shelfYs, W, H } = built;
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, room.wall2);
+  grad.addColorStop(1, room.wall);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.globalAlpha = 0.13;
+  ctx.fillStyle = '#ffffff';
+  for (let x = 30; x < W; x += 74) {
+    for (let y = 26; y < H - 60; y += 74) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 13); ctx.lineTo(x + 13, y); ctx.lineTo(x, y + 13); ctx.lineTo(x - 13, y);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // arched window, top centre, with a crescent and stars
+  const wx = W / 2, wy = 26, ww = 210, wh = 118;
+  ctx.fillStyle = '#171233';
+  ctx.beginPath();
+  ctx.moveTo(wx - ww / 2, wy + wh);
+  ctx.lineTo(wx - ww / 2, wy + ww / 2);
+  ctx.arc(wx, wy + ww / 2, ww / 2, Math.PI, 0);
+  ctx.lineTo(wx + ww / 2, wy + wh);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = room.accent; ctx.lineWidth = 6; ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#f2e3ac';
+  blob(ctx, wx + 42, wy + 52, 26, 26);
+  ctx.fillStyle = '#171233';
+  blob(ctx, wx + 56, wy + 42, 22, 22);
+  ctx.fillStyle = '#fff8ea';
+  const starPts = [[-70, 40], [-30, 78], [8, 34], [-52, 96], [72, 88], [30, 96]];
+  for (const [dx, dy] of starPts) blob(ctx, wx + dx, wy + dy, 3.2, 3.2);
+  ctx.restore();
+  ctx.strokeStyle = room.accent; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(wx, wy + 6); ctx.lineTo(wx, wy + wh); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(wx - ww / 2, wy + wh - 34); ctx.lineTo(wx + ww / 2, wy + wh - 34); ctx.stroke();
+
+  // bunting under the window
+  ctx.strokeStyle = '#00000044'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(40, 58); ctx.quadraticCurveTo(W / 2, 128, W - 40, 58); ctx.stroke();
+  for (let i = 0; i < 15; i++) {
+    const t = (i + 0.5) / 15;
+    const x = 40 + (W - 80) * t;
+    const y = 58 + Math.sin(t * Math.PI) * 44;
+    ctx.fillStyle = PALETTE[i % PALETTE.length];
+    tri(ctx, x - 15, y, x + 15, y, x, y + 30);
+  }
+
+  // shelves with brackets and a soft shadow line
+  for (const y of shelfYs) {
+    ctx.fillStyle = '#00000038';
+    ctx.fillRect(44, y + 13, W - 88, 9);
+    ctx.fillStyle = room.shelf;
+    rr(ctx, 40, y, W - 80, 15, 5); ctx.fill();
+    ctx.fillStyle = shade(room.shelf, 32);
+    rr(ctx, 40, y, W - 80, 5, 3); ctx.fill();
+    ctx.fillStyle = shade(room.shelf, -22);
+    for (const bx of [110, W / 2 - 14, W - 138]) {
+      tri(ctx, bx, y + 15, bx + 28, y + 15, bx + 14, y + 40);
+    }
+  }
+
+  // floor and rug
+  ctx.fillStyle = shade(room.wall, -38);
+  ctx.fillRect(0, H - 44, W, 44);
+  ctx.fillStyle = room.accent;
+  ctx.globalAlpha = 0.5;
+  blob(ctx, W / 2, H - 20, 330, 20);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#fff8ea88'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(W / 2, H - 20, 268, 14, 0, 0, Math.PI * 2); ctx.stroke();
+}
+
+function paintObject(ctx, obj, t) {
+  if (!obj.present) return;
+  const bob = Math.sin(t / 900 + obj.id * 1.7) * 1.6;
+  ctx.save();
+  ctx.translate(obj.x, obj.y + bob);
+  // soft shadow on the shelf
+  ctx.fillStyle = '#00000033';
+  blob(ctx, 0, obj.size * 0.94 - bob, obj.size * 0.78, obj.size * 0.16);
+  if (obj.flip) ctx.scale(-1, 1);
+  ctx.scale(obj.size, obj.size);
+  ctx.lineJoin = 'round';
+  PAINTERS[obj.kind](ctx, PALETTE[obj.colorIdx], obj.marks);
+  ctx.restore();
+}
