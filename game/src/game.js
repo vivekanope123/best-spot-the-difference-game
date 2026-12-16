@@ -1,22 +1,19 @@
 // BLINK — game logic.
 //
-// The hook: a thief is still in the room. Every few seconds the room
-// blinks, and as the eyelids sweep shut his gloved hand darts in and
-// changes exactly one thing — recolours it, grows it, turns it, tilts it,
-// swaps it with its neighbour, morphs it into something else, or pockets
-// it entirely. You glimpse the hand; remember where it went. Click what
-// he touched before the next blink. Miss it and the change settles: it
-// stays, a second joins it, and three unsettled changes end the room.
-// Boss Blinkers sometimes send the hand in empty — a decoy — and the only
-// correct accusation is the "Nothing changed" button. Tools: a hint
-// glimmer, a freeze that holds the lids open, a magnifying lens, and the
-// Ghost, which shows the room as it was a blink ago, translucent, over
-// the room as the thief left it.
-// Every catch files an EVIDENCE PHOTO — before and after, side by side —
-// into your album, and if you are quick you can grab his wrist mid-dart
-// and hold the eyelids open while he wriggles free. Modes: the 28-room
-// campaign across seven houses (the last boss is the Landlord: he was
-// never hiding in the room, he owns it), Endless Blink, and the Daily Room.
+// Every time the room blinks, a thief's hand darts in and changes one
+// thing — grab his wrist before the lids close. 28 rooms, 7 bosses.
+//
+// As the eyelids sweep shut the gloved hand recolours, grows, turns,
+// tilts, swaps, morphs or pockets exactly one object, and leaves his
+// FINGERPRINT on it — a gold smudge that fades in under three seconds,
+// so the glimpse is all you get. Boss Blinkers sometimes send the hand
+// in empty and fingerprint something they never changed, so a smudge
+// proves a touch, never a change: then the brave move is the "Nothing
+// changed" button. Miss a change and it settles; three settled changes
+// end the room. Every catch files an evidence photo, before and after.
+// Tools: hint glimmer, freeze, lens, and the Ghost of the room as it
+// was. Modes: the 28-room campaign across seven houses (the last boss
+// is the Landlord — he owns the room), Endless Blink, the Daily Room.
 'use strict';
 
 const canvas = document.getElementById('room');
@@ -56,6 +53,7 @@ const ACHIEVEMENTS = [
   { id: 'daily', name: 'Today\u2019s Room', note: 'Clear the Daily Room.' },
   { id: 'decoy5', name: 'Bluff-Proof', note: 'Call 5 decoy blinks correctly.' },
   { id: 'allstars', name: 'Every House Lit', note: 'Earn at least one star in all 28 rooms.' },
+  { id: 'print', name: 'Fresh Fingerprint', note: 'Catch a change while his fingerprint smudge is still fading.' },
 ];
 
 const save = loadSave();
@@ -81,6 +79,7 @@ const G = {
   hints: 2, freezes: 1, frozen: 0, lens: false, mouse: { x: -99, y: -99 },
   ghosts: 2, ghostUntil: 0,
   thief: null,            // {x, y, decoy, born} — where the hand darted
+  smudge: null,           // {x, y, objId, born} — his fading fingerprint
   playMode: 'campaign',   // campaign | endless | daily
   endlessDepth: 0, endlessScore: 0,
   ring: { x: 580, y: 320 },
@@ -216,6 +215,9 @@ function doBlink() {
     // the hand darts in, waves over a shelf, and touches nothing
     const anyObj = G.built.objects[Math.floor(G.rng.next() * G.built.objects.length)];
     G.thief = { x: anyObj.x, y: anyObj.y, decoy: true, born: performance.now() };
+    // he fingerprints what he waves over, changed or not — a smudge
+    // proves a touch, never a change
+    G.smudge = { x: anyObj.x, y: anyObj.y, objId: anyObj.id, born: performance.now() };
     G.pending.push({ obj: anyObj, trait: 'decoy', decoy: true,
                      ghostBefore: [snapOf(anyObj)],
                      text: 'nothing changed — the hand came in empty' });
@@ -223,6 +225,7 @@ function doBlink() {
   } else {
     const change = mutate();
     G.thief = { x: change.obj.x, y: change.obj.y, decoy: false, born: performance.now() };
+    G.smudge = { x: change.obj.x, y: change.obj.y, objId: change.obj.id, born: performance.now() };
     G.pending.push(change);
     showBanner('IT BLINKED — WHAT DID HE TOUCH?');
   }
@@ -320,6 +323,8 @@ function catchChange(change) {
   if (G.found === 1) unlock('first');
   if (G.lens) unlock('lens');
   if (performance.now() < G.ghostUntil) unlock('ghost');
+  if (G.smudge && G.smudge.objId === change.obj.id &&
+      performance.now() - G.smudge.born < 2600) unlock('print');
   const pts = addScore(100 + Math.max(0, Math.round((G.blinkIn / G.blinkEvery) * 60)));
   G.circles.push({ x: change.obj.x, y: change.obj.y, r: change.obj.size * 1.45, born: performance.now() });
   if (change.obj2) {
@@ -386,7 +391,8 @@ function startRoom(idx, opts) {
   G.blinkIn = G.blinkEvery * 0.8;   // a breath to look at the room first
   G.pending = []; G.circles = []; G.particles = [];
   G.hints = 2; G.freezes = 1; G.frozen = 0; G.lens = false;
-  G.ghosts = 2; G.ghostUntil = 0; G.thief = null; G.evidence = null; G.album = [];
+  G.ghosts = 2; G.ghostUntil = 0; G.thief = null; G.smudge = null;
+  G.evidence = null; G.album = [];
   G.rng = makeRng((opts.seed || SEED) + '|play|' + idx + '|' + (opts.fixed ? 'fixed' : Date.now()));
   showBanner(room.boss ? 'THE BLINKER IS WATCHING' : 'MEMORISE THE ROOM — HE IS STILL IN HERE',
              room.boss ? 'decoy' : 'good');
@@ -629,8 +635,10 @@ function showHow() {
     'eyelids open, the Lens magnifies whatever you hover, and the <b>Ghost</b> hangs the room ' +
     'as it was a blink ago, translucent, over the room as he left it.</p>' +
     '<p style="margin-top:8px">Every catch files an <b>evidence photo</b> — before, arrow, ' +
-    'after — into your album. And if you are quick, <b>click the glove itself</b> while it is ' +
-    'still in the room: grab his wrist and the eyelids are held open while he wriggles free.</p>' +
+    'after — into your album. The hand also leaves his <b>fingerprint</b> on what it touched, ' +
+    'a gold smudge that fades in under three seconds; a decoy leaves one too, so a smudge ' +
+    'proves a touch, never a change. And if you are quick, <b>click the glove itself</b> while ' +
+    'it is still in the room: grab his wrist and the eyelids are held open while he wriggles free.</p>' +
     '<p style="margin-top:8px">Beyond the 28-room campaign: <b>Endless Blink</b> deals room ' +
     'after room, faster and greedier, until he wins one; the <b>Daily Room</b> is one seeded ' +
     'room a day, the same for everyone.</p>' +
@@ -740,10 +748,58 @@ function paintThiefHand(ctx, tx, ty, reach, decoy) {
     ctx.beginPath(); ctx.arc(hx, hy, 84, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = '#e8a33d';
-    ctx.font = 'bold 19px Georgia';
-    ctx.fillText('GRAB!', hx - 30, hy - 96);
+    rr(ctx, hx - 62, hy - 132, 124, 40, 20); ctx.fill();
+    ctx.fillStyle = '#2a1a05';
+    ctx.font = 'bold 26px Georgia';
+    ctx.fillText('GRAB!', hx - 42, hy - 103);
     ctx.restore();
   }
+}
+
+// His fingerprint: a gold whorl smudged on whatever the hand touched,
+// circled in red, fading within seconds of the lids opening. Read it
+// fast — and remember a decoy leaves one too.
+function paintSmudge(ctx, now) {
+  const s = G.smudge;
+  if (!s || G.mode !== 'play') return;
+  const age = now - s.born;
+  if (age > 2600 && !SHOT) return;
+  // hidden while the lids are fully shut; it appears as they open
+  if (!SHOT && G.blinkAnim > 0 &&
+      Math.sin((1 - G.blinkAnim) * Math.PI) > 0.85) return;
+  const alpha = SHOT ? 0.95 : Math.max(0, 1 - age / 2600);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = '#c8433c';
+  ctx.lineWidth = 5;
+  ctx.setLineDash([14, 9]);
+  ctx.beginPath(); ctx.arc(s.x, s.y, 62, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // the whorl itself, offset so the object still reads underneath
+  ctx.strokeStyle = '#ffe9a8';
+  ctx.lineWidth = 4;
+  for (let r = 7; r <= 30; r += 7.5) {
+    ctx.beginPath();
+    ctx.arc(s.x + 34, s.y - 30, r, Math.PI * 0.15, Math.PI * 1.75);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffe9a8';
+  blob(ctx, s.x + 34, s.y - 30, 4.5, 4.5);
+  // label pill, big enough to read at a glance
+  const label = 'HIS FINGERPRINT — FADING!';
+  ctx.font = 'bold 21px Georgia';
+  const tw = ctx.measureText(label).width;
+  const lx = Math.max(12, Math.min(1160 - tw - 36, s.x - tw / 2 - 12));
+  // below the circle, clear of the banner and the GRAB pill, unless
+  // the touch was on the bottom shelf
+  const ly = s.y > 470 ? s.y - 128 : s.y + 82;
+  ctx.fillStyle = 'rgba(23,18,44,0.92)';
+  rr(ctx, lx, ly, tw + 24, 36, 18); ctx.fill();
+  ctx.strokeStyle = '#e8a33d'; ctx.lineWidth = 2.5;
+  rr(ctx, lx, ly, tw + 24, 36, 18); ctx.stroke();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(label, lx + 12, ly + 25);
+  ctx.restore();
 }
 
 // The evidence photo itself: a polaroid that slides in after a catch.
@@ -755,7 +811,7 @@ function paintEvidence(ctx, now) {
   if (age > 5600 && !SHOT) return;
   const slide = Math.min(1, age / 320);
   const fade = age > 4900 && !SHOT ? Math.max(0, 1 - (age - 4900) / 700) : 1;
-  const w = 466, h = 202;
+  const w = 500, h = 216;
   const x = 24 - (1 - slide) * (w + 40), y = 640 - h - 18;
   ctx.save();
   ctx.globalAlpha = fade;
@@ -767,12 +823,12 @@ function paintEvidence(ctx, now) {
   rr(ctx, 0, 0, w, h, 10); ctx.fill();
   ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.fillStyle = '#c8433c';
-  ctx.font = 'bold 21px Georgia';
-  ctx.fillText(ev.bluff ? 'EVIDENCE PHOTO — BLUFF CALLED' : 'EVIDENCE PHOTO — CAUGHT!', 18, 32);
+  ctx.font = 'bold 24px Georgia';
+  ctx.fillText(ev.bluff ? 'EVIDENCE: BEFORE = AFTER' : 'EVIDENCE: BEFORE → AFTER', 18, 34);
   ctx.fillStyle = '#8a7a5c';
   ctx.font = 'bold 17px Georgia';
   ctx.fillText('#' + ev.n, w - 52, 32);
-  const boxY = 46, boxH = 104, boxW = 188;
+  const boxY = 48, boxH = 112, boxW = 202;
   const drawSide = (snaps, bx, label) => {
     ctx.fillStyle = '#241b42';
     rr(ctx, bx, boxY, boxW, boxH, 8); ctx.fill();
@@ -795,8 +851,8 @@ function paintEvidence(ctx, now) {
       }
     });
     ctx.fillStyle = '#5a4a33';
-    ctx.font = 'bold 16px Georgia';
-    ctx.fillText(label, bx + boxW / 2 - 34, boxY + boxH + 24);
+    ctx.font = 'bold 20px Georgia';
+    ctx.fillText(label, bx + boxW / 2 - 42, boxY + boxH + 27);
   };
   drawSide(ev.before, 18, 'BEFORE');
   drawSide(ev.after, w - 18 - boxW, 'AFTER');
@@ -1054,6 +1110,7 @@ function draw(now, dt) {
     if (G.thief) paintThiefHand(ctx, G.thief.x, G.thief.y, Math.min(1, shut * 1.55), G.thief.decoy);
   }
 
+  paintSmudge(ctx, now);
   paintEvidence(ctx, now);
 
   // blink countdown bar
@@ -1103,9 +1160,10 @@ document.addEventListener('keydown', evt => {
 // ---- screenshot staging --------------------------------------------------
 // ?shot=thief|swap|boss|map&seed=1 stages a real gameplay moment (the
 // same code paths a player reaches) so every entry screenshot shows the
-// hook happening: the evidence photo of the last catch with the hand
-// already back in, a swap under the Ghost, the Landlord's decoy bluff,
-// and the seven-house map.
+// hook happening in one glance: on the cover, the hand mid-dart, the
+// thing it just changed circled with his fingerprint still on it, the
+// eyelids closing, and the last catch's evidence photo. Then a swap
+// under the Ghost, the Landlord's decoy bluff, and the seven-house map.
 function stageShot() {
   document.querySelector('footer').style.display = 'none';
   if (SHOT === 'map') {
@@ -1116,8 +1174,11 @@ function stageShot() {
     updateHud();
     return;
   }
-  const roomFor = { thief: 27, swap: 21, boss: 27 };
-  startRoom(roomFor[SHOT] !== undefined ? roomFor[SHOT] : 27);
+  // cover in a sparse boss room (54 objects) so the hand, the circled
+  // change and the fingerprint read instantly; depth lives in shot 4
+  const roomFor = { thief: 3, swap: 21, boss: 27 };
+  startRoom(roomFor[SHOT] !== undefined ? roomFor[SHOT] : 3);
+  G.ring = { x: -99, y: -99 };
   G.rng = makeRng(SEED + '|shot|' + SHOT);
   save.evidence = 36;
   const nearest = (x, shelf) => G.built.objects
@@ -1129,6 +1190,7 @@ function stageShot() {
     while (change.trait !== 'swap' && guard++ < 80) change = mutate();
     G.pending.push(change);
     G.thief = { x: change.obj.x, y: change.obj.y, decoy: false, born: performance.now() };
+    G.smudge = { x: change.obj.x, y: change.obj.y, objId: change.obj.id, born: performance.now() };
     G.ghostUntil = performance.now() + 60000;
     G.found = 3; G.streak = 3; G.score = 890;
     showBanner('HE SWAPPED TWO THINGS');
@@ -1137,36 +1199,39 @@ function stageShot() {
   } else if (SHOT === 'boss') {
     const target = nearest(720, 1);
     G.thief = { x: target.x, y: target.y, decoy: true, born: performance.now() };
+    G.smudge = { x: target.x, y: target.y, objId: target.id, born: performance.now() };
     G.pending.push({ obj: target, trait: 'decoy', decoy: true,
                      ghostBefore: [snapOf(target)], text: 'nothing changed' });
     const keyObj = nearest(300, 3);
     fileEvidence([snapOf(keyObj)], [snapOf(keyObj)],
                  'he touched nothing — before is after', true);
     G.found = 5; G.streak = 4; G.score = 1240;
-    showBanner('THE HAND DARTED IN… DID IT TOUCH ANYTHING?', 'decoy');
+    showBanner('DID HE TOUCH ANYTHING?', 'decoy');
     showToast('The Landlord sends the hand in empty. Accuse nothing — if you dare.');
-    G.blinkAnim = 0.80;
+    G.blinkAnim = 0.88;
   } else {
     // cover: last catch's evidence photo still up, hand already back in
     const caught = nearest(430, 2);
+    caught.kind = 'teapot';
     const before = snapOf(caught);
-    caught.kind = caught.kind === 'cat' ? 'owl' : 'cat';
+    caught.kind = 'cat';
     G.circles.push({ x: caught.x, y: caught.y, r: caught.size * 1.45,
                      born: performance.now() - 700 });
     fileEvidence([before], [snapOf(caught)],
-                 'the ' + KIND_LABEL[before.kind] + ' is a ' +
-                 KIND_LABEL[caught.kind] + ' now', false);
-    const target = nearest(790, 1);
+                 'the teapot is a cat now', false);
+    const target = nearest(860, 2);
     const tBefore = snapOf(target);
-    target.kind = target.kind === 'crown' ? 'gem' : 'crown';
+    target.kind = 'crown';
     G.pending.push({ obj: target, obj2: null, trait: 'morph',
                      ghostBefore: [tBefore],
                      text: describe(target, 'morph', tBefore.kind, target.kind) });
     G.thief = { x: target.x, y: target.y, decoy: false, born: performance.now() };
+    G.smudge = { x: target.x, y: target.y, objId: target.id, born: performance.now() };
     G.found = 5; G.streak = 4; G.score = 1240;
-    showBanner('IT BLINKED — WHAT DID HE TOUCH?');
-    showToast('Grab his wrist — or catch what he touched.');
-    G.blinkAnim = 0.80;
+    showBanner('WHAT DID HE TOUCH?');
+    showToast('Grab his wrist before the lids close!');
+    // lids only part-closed: hand mid-dart, clear of its circled target
+    G.blinkAnim = 0.88;
   }
   G.blinkIn = G.blinkEvery * 0.62;
   const bannerText = banner.textContent, bannerCls = banner.className;

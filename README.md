@@ -1,12 +1,11 @@
-# BLINK — grab his wrist
+# BLINK: every time the room blinks, a thief's hand darts in and changes one thing — grab his wrist before the lids close. 28 rooms, 7 bosses.
 
 [![make.fun · best-spot-the-difference-game-20261215-0400](https://make.fun/badge/best-spot-the-difference-game-20261215-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
 [![rank](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/vivekanope123/best-spot-the-difference-game/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
 [![reward](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/vivekanope123/best-spot-the-difference-game/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
 
-**A thief is hiding in the room. Every time it blinks, his gloved hand
-darts in and changes one thing — grab his wrist, or catch what he
-touched.**
+**Every time the room blinks, a thief's hand darts in and changes one
+thing — grab his wrist before the lids close.**
 
 A spot-the-difference game where the two pictures are the same room,
 seconds apart, and the difference is made by a hand you only glimpse.
@@ -23,8 +22,11 @@ while it is still in the room and the eyelids are held open while he
 wriggles free — miss, and your click lands on whatever he was touching.
 Or accuse the thing he touched before the next blink: every catch
 files an **evidence photo** into your album, before and after side by
-side with the change circled in red. Miss a change and it *settles in*,
-a second joins it, and three settled changes end the room.
+side with the change circled in red. His **fingerprint** smudges
+whatever the hand touched and fades within seconds — read it fast,
+but a boss decoy leaves one too, so a smudge proves a touch, never a
+change. Miss a change and it *settles in*, a second joins it, and
+three settled changes end the room.
 
 ## What's in it
 
@@ -49,7 +51,7 @@ a second joins it, and three settled changes end the room.
 - **3 difficulties** (Gentle / Steady / Frenzied) changing blink speed,
   changes needed, lives and score.
 - **Streak multiplier, speed bonus, lives, stars per room, best
-  scores, 27 achievements**, and progress saved in the browser.
+  scores, 28 achievements**, and progress saved in the browser.
 - **Tools**: a hint that glimmers near a change, a freeze that holds
   the eyelids open, a magnifying lens, and the **Ghost** — the room as
   it was a blink ago, translucent, hung over the room as he left it;
